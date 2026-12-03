@@ -1329,6 +1329,40 @@ test("gradient-text flags text brushes only, not gradient backgrounds (issue #66
   assert.deepStrictEqual(scanSource(copied, "a.kt").map((f) => f.rule), ["gradient-text"]);
 });
 
+test("gradient-text detects JavaScript background clip properties (issue #576)", () => {
+  const flagged = [
+    '<Typography sx={{ WebkitBackgroundClip: "text" }}>Ship faster</Typography>\n',
+    "<h1 style={{ backgroundClip: \"text\" }}>Ship faster</h1>\n",
+    "<h1 style={{ backgroundClip: 'text' }}>Ship faster</h1>\n",
+    "<h1 style={{ backgroundClip: `text` }}>Ship faster</h1>\n",
+    '<Typography sx={{ "WebkitBackgroundClip": "text" }}>Ship faster</Typography>\n',
+    '<Typography sx={{ "-webkit-background-clip": "text" }}>Ship faster</Typography>\n',
+    '<Typography sx={{ "backgroundClip": "text" }}>Ship faster</Typography>\n',
+  ];
+
+  for (const source of flagged) {
+    assert.deepStrictEqual(
+      scanSource(source, "Hero.tsx").filter((f) => f.rule === "gradient-text").map((f) => f.rule),
+      ["gradient-text"],
+      source,
+    );
+  }
+
+  const quiet = [
+    '<h1 style={{ backgroundClip: "padding-box" }}>Title</h1>\n',
+    '<h1 style={{ backgroundClip: "border-box" }}>Title</h1>\n',
+    '<h1 style={{ textBackgroundClip: "text" }}>Title</h1>\n',
+  ];
+
+  for (const source of quiet) {
+    assert.deepStrictEqual(
+      scanSource(source, "Hero.tsx").filter((f) => f.rule === "gradient-text"),
+      [],
+      source,
+    );
+  }
+});
+
 test("gradient-text flags Flutter text painted with a gradient shader (issue #147)", () => {
   const lines = (src) => scanSource(src, "title.dart").filter((f) => f.rule === "gradient-text").map((f) => f.line);
   const title = "Text('Welcome', style: TextStyle(foreground: Paint()..shader = const LinearGradient(colors: [Color(0xFF0EA5E9), Color(0xFF22C55E)]).createShader(bounds)))\n";

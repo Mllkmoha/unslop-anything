@@ -1925,6 +1925,29 @@ const rules = [
       const hits = [];
       const re = /<MaskedView|\bShaderMask\s*\(|\.foregroundStyle\(\s*(?:LinearGradient|\.linearGradient)|\.foregroundStyle\([^)]*Gradient|background-clip:\s*text|-webkit-background-clip:\s*text|\bbg-clip-text\b|\bforeground\s*:\s*\(?\s*Paint\(\s*\)(?:\s*\.\.(?!shader\b)\w+\s*=(?:[ \t]*\r?\n\s*(?=\S))?(?:[^;\n(),.\s]|[ \t]+(?!\s|\.\.)|\.(?!\.))*?(?:\((?:[^()]|\([^()]*\))*\)(?:[^;\n(),.\s]|[ \t]+(?!\s|\.\.)|\.(?!\.))*?)*?)*?\s*\.\.shader\s*=\s*\(?\s*(?:const\s+)?(?:\w+\.)?(?:(?:Linear|Radial|Sweep)Gradient\b|Gradient\.(?:linear|radial|sweep)\b)/;
       for (const m of matches(re, code)) hits.push(m.index);
+    // JavaScript style objects are meaningful here only when passed through
+    // JSX style/sx props; ordinary object literals are not gradient text.
+    const jsxTag = /<[A-Za-z][\w:.-]*(?=[\s/>])/g;
+    for (const tag of matches(jsxTag, code)) {
+      const nameEnd = tag.index + tag[0].length;
+      const expressions = [];
+      const end = jsxTagEnd(code, nameEnd, (open, close) => expressions.push([open, close]));
+      if (end === -1) continue;
+
+      const attributes = code.slice(nameEnd, end);
+      for (const attr of attributes.matchAll(/\b(?:style|sx)\s*=\s*\{/g)) {
+        const expressionStart = nameEnd + attr.index + attr[0].lastIndexOf("{") + 1;
+        const expression = expressions.find(([open]) => open === expressionStart);
+        if (!expression) continue;
+
+        const value = code.slice(expression[0], expression[1]).trim();
+        if (!value.startsWith("{") || !value.endsWith("}")) continue;
+
+        const properties = value.slice(1, -1);
+        const property = /(?:^|[,{\s])(?:WebkitBackgroundClip|backgroundClip|["'](?:WebkitBackgroundClip|backgroundClip|-webkit-background-clip)["'])\s*:\s*(["'`])text\1(?=\s*(?:,|$))/;
+        if (property.test(properties)) hits.push(tag.index);
+      }
+    }
       // Compose: only a brush passed to TextStyle/SpanStyle is gradient text.
       // Modifier.background(brush = ...) and Modifier.border(..., brush = ...)
       // are plain gradient surfaces, not text, so they stay with slop-gradient.
