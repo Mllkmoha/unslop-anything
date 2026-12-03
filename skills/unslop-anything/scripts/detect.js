@@ -1828,11 +1828,13 @@ function hasGradientTextStyle(properties) {
     if (colon !== -1) {
       const key = source.slice(start, colon).trim();
       const value = source.slice(colon + 1, end).trim();
-      if (targetKey.test(key) && targetValue.test(value)) return true;
+      if (targetKey.test(key) && targetValue.test(value)) {
+        return start + source.slice(start, colon).search(/\S/);
+      }
     }
     start = end + 1;
   }
-  return false;
+  return -1;
 }
 
 function budgetedTagEnd(code, from, budget) {
@@ -1974,9 +1976,12 @@ const rules = [
       for (const m of matches(re, code)) hits.push(m.index);
     // JavaScript style objects are meaningful here only when passed through
     // JSX style/sx props; ordinary object literals are not gradient text.
-    const jsxTag = /<[A-Za-z][\w:.-]*(?=[\s/>])/g;
+    const jsxTag = /<[A-Za-z][\\w:.-]*(?=[\\s/>])/g;
+    // Mask JavaScript strings before finding candidates: a literal such as
+    // "<X {" must not consume the scan budget or hide later real JSX.
+    const jsxCode = blankLiterals(code, "js");
     let spent = 0;
-    for (const tag of matches(jsxTag, code)) {
+    for (const tag of matches(jsxTag, jsxCode)) {
       if (spent > SCAN_BUDGET) break;
       const nameEnd = tag.index + tag[0].length;
       const expressions = [];
@@ -1992,10 +1997,15 @@ const rules = [
         const expression = expressions.find(([open]) => open === expressionStart);
         if (!expression) continue;
 
-        const value = code.slice(expression[0], expression[1]).trim();
+        const rawValue = code.slice(expression[0], expression[1]);
+        const value = rawValue.trim();
         if (!value.startsWith("{") || !value.endsWith("}")) continue;
 
-        if (hasGradientTextStyle(value.slice(1, -1))) hits.push(tag.index);
+        const propertyOffset = hasGradientTextStyle(value.slice(1, -1));
+        if (propertyOffset !== -1) {
+          const valueStart = expression[0] + rawValue.indexOf(value);
+          hits.push(valueStart + 1 + propertyOffset);
+        }
       }
     }
       // Compose: only a brush passed to TextStyle/SpanStyle is gradient text.

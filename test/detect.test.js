@@ -1350,14 +1350,14 @@ test("gradient-text detects JavaScript background clip properties (issue #576)",
   }
 
   const quiet = [
-    '<h1 style={{ backgroundClip: "padding-box" }}>Title</h1>\n',
-    '<h1 style={{ backgroundClip: "border-box" }}>Title</h1>\n',
-    '<h1 style={{ textBackgroundClip: "text" }}>Title</h1>\n',
-    '<h1 data-style={{ backgroundClip: "text" }} />\n',
-    '<h1 data-sx={{ backgroundClip: "text" }} />\n',
-    '<h1 style={{ "--hint": \'use backgroundClip: "text", here\', backgroundClip: "border-box" }} />\n',
-    '<h1 style={{ nested: { backgroundClip: "text" } }} />\n',
-    '<h1 style={{ backgroundClip: "text something" }} />\n',
+    '<h1 style={{ backgroundClip: "padding-box" }}>Title</h1>\\n',
+    '<h1 style={{ backgroundClip: "border-box" }}>Title</h1>\\n',
+    '<h1 style={{ textBackgroundClip: "text" }}>Title</h1>\\n',
+    '<h1 data-style={{ backgroundClip: "text" }} />\\n',
+    '<h1 data-sx={{ backgroundClip: "text" }} />\\n',
+    '<h1 style={{ "--hint": \'use backgroundClip: "text", here\', backgroundClip: "border-box" }} />\\n',
+    '<h1 style={{ nested: { backgroundClip: "text" } }} />\\n',
+    '<h1 style={{ backgroundClip: "text something" }} />\\n',
   ];
 
   for (const source of quiet) {
@@ -1367,6 +1367,20 @@ test("gradient-text detects JavaScript background clip properties (issue #576)",
       source,
     );
   }
+
+  // A JSX-looking sequence in a JavaScript string must not hide real JSX.
+  const afterString = 'const hint = "<X {";\\nconst Hero = () => <h1 style={{ backgroundClip: \'text\' }} />;\\n';
+  assert.deepStrictEqual(
+    scanSource(afterString, "Hero.tsx").filter((f) => f.rule === "gradient-text").map((f) => f.line),
+    [2],
+  );
+
+  // Report the property's line, not the opening JSX tag's line.
+  const multiline = '<h1 style={{\\n  color: "red",\\n  backgroundClip: "text",\\n}} />\\n';
+  assert.deepStrictEqual(
+    scanSource(multiline, "Hero.tsx").filter((f) => f.rule === "gradient-text").map((f) => f.line),
+    [3],
+  );
 });
 
 test("gradient-text bounds scanning of unterminated JSX tag candidates", () => {
