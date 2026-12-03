@@ -1976,7 +1976,7 @@ const rules = [
       for (const m of matches(re, code)) hits.push(m.index);
     // JavaScript style objects are meaningful here only when passed through
     // JSX style/sx props; ordinary object literals are not gradient text.
-    const jsxTag = /<[A-Za-z][\\w:.-]*(?=[\\s/>])/g;
+    const jsxTag = /<[A-Za-z][\w:.-]*(?=[\s/>])/g;
     // Mask JavaScript strings before finding candidates: a literal such as
     // "<X {" must not consume the scan budget or hide later real JSX.
     const jsxCode = blankLiterals(code, "js");
