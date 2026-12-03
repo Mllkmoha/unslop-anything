@@ -1788,6 +1788,52 @@ function isGlowValue(value, stack) {
 
 const SCAN_BUDGET = 10_000_000;
 
+// Reads only top-level properties of a JavaScript object literal. String and
+// comment contents are skipped while locating commas and colons, but quoted
+// keys and exact string values remain available for comparison.
+function hasGradientTextStyle(properties) {
+  const targetKey = /^(?:WebkitBackgroundClip|backgroundClip|"(?:(?:WebkitBackgroundClip|backgroundClip|-webkit-background-clip))"|'(?:(?:WebkitBackgroundClip|backgroundClip|-webkit-background-clip))')$/;
+  const targetValue = /^(?:"text"|'text'|\`text\`)$/;
+
+  const skip = (i) => {
+    const literalEnd = skipExpressionLiteral(properties, i, properties.length);
+    if (literalEnd !== i) return literalEnd;
+    if (properties[i] === "/" && regexInExpression(properties, i)) return skipRegex(properties, i);
+    return i;
+  };
+
+  const delimiterAtDepthZero = (start, end, delimiter) => {
+    let depth = 0;
+    for (let i = start; i < end; i++) {
+      const next = skip(i);
+      if (next !== i) {
+        i = next - 1;
+        continue;
+      }
+      const c = properties[i];
+      if (c === "(" || c === "[" || c === "{") depth++;
+      else if (c === ")" || c === "]" || c === "}") depth = Math.max(0, depth - 1);
+      else if (c === delimiter && depth === 0) return i;
+    }
+    return -1;
+  };
+
+  let start = 0;
+  while (start < properties.length) {
+    let end = delimiterAtDepthZero(start, properties.length, ",");
+    if (end === -1) end = properties.length;
+    const colon = delimiterAtDepthZero(start, end, ":");
+    if (colon !== -1) {
+      const key = properties.slice(start, colon).trim();
+      const value = properties.slice(colon + 1, end).trim();
+      if (targetKey.test(key) && targetValue.test(value)) return true;
+    }
+    start = end + 1;
+  }
+  return false;
+}
+
+
 function budgetedTagEnd(code, from, budget) {
   const end = walkTag(code, from);
   budget.spent += (end === -1 ? code.length : end) - from;
@@ -1928,14 +1974,19 @@ const rules = [
     // JavaScript style objects are meaningful here only when passed through
     // JSX style/sx props; ordinary object literals are not gradient text.
     const jsxTag = /<[A-Za-z][\w:.-]*(?=[\s/>])/g;
+    let spent = 0;
     for (const tag of matches(jsxTag, code)) {
+      if (spent > SCAN_BUDGET) break;
       const nameEnd = tag.index + tag[0].length;
       const expressions = [];
       const end = jsxTagEnd(code, nameEnd, (open, close) => expressions.push([open, close]));
-      if (end === -1) continue;
+      spent += (end === -1 ? code.length : end + 1) - nameEnd;
+      // An unterminated candidate consumes the rest of the file. Stop rather
+      // than rescanning overlapping suffixes for every later "<X" candidate.
+      if (end === -1 || spent > SCAN_BUDGET) break;
 
       const attributes = code.slice(nameEnd, end);
-      for (const attr of attributes.matchAll(/\b(?:style|sx)\s*=\s*\{/g)) {
+      for (const attr of attributes.matchAll(/(?:^|\s)(?:style|sx)\s*=\s*\{/g)) {
         const expressionStart = nameEnd + attr.index + attr[0].lastIndexOf("{") + 1;
         const expression = expressions.find(([open]) => open === expressionStart);
         if (!expression) continue;
@@ -1943,9 +1994,7 @@ const rules = [
         const value = code.slice(expression[0], expression[1]).trim();
         if (!value.startsWith("{") || !value.endsWith("}")) continue;
 
-        const properties = value.slice(1, -1);
-        const property = /(?:^|[,{\s])(?:WebkitBackgroundClip|backgroundClip|["'](?:WebkitBackgroundClip|backgroundClip|-webkit-background-clip)["'])\s*:\s*(["'`])text\1(?=\s*(?:,|$))/;
-        if (property.test(properties)) hits.push(tag.index);
+        if (hasGradientTextStyle(value.slice(1, -1))) hits.push(tag.index);
       }
     }
       // Compose: only a brush passed to TextStyle/SpanStyle is gradient text.
