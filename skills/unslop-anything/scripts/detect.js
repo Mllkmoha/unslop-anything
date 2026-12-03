@@ -1792,13 +1792,15 @@ const SCAN_BUDGET = 10_000_000;
 // comment contents are skipped while locating commas and colons, but quoted
 // keys and exact string values remain available for comparison.
 function hasGradientTextStyle(properties) {
+  // Mask comments but retain strings so quoted keys and values remain readable.
+  const source = blankComments(properties, "js");
   const targetKey = /^(?:WebkitBackgroundClip|backgroundClip|"(?:(?:WebkitBackgroundClip|backgroundClip|-webkit-background-clip))"|'(?:(?:WebkitBackgroundClip|backgroundClip|-webkit-background-clip))')$/;
   const targetValue = /^(?:"text"|'text'|\`text\`)$/;
 
   const skip = (i) => {
-    const literalEnd = skipExpressionLiteral(properties, i, properties.length);
+    const literalEnd = skipExpressionLiteral(source, i, source.length);
     if (literalEnd !== i) return literalEnd;
-    if (properties[i] === "/" && regexInExpression(properties, i)) return skipRegex(properties, i);
+    if (source[i] === "/" && regexInExpression(source, i)) return skipRegex(source, i);
     return i;
   };
 
@@ -1810,7 +1812,7 @@ function hasGradientTextStyle(properties) {
         i = next - 1;
         continue;
       }
-      const c = properties[i];
+      const c = source[i];
       if (c === "(" || c === "[" || c === "{") depth++;
       else if (c === ")" || c === "]" || c === "}") depth = Math.max(0, depth - 1);
       else if (c === delimiter && depth === 0) return i;
@@ -1819,20 +1821,19 @@ function hasGradientTextStyle(properties) {
   };
 
   let start = 0;
-  while (start < properties.length) {
-    let end = delimiterAtDepthZero(start, properties.length, ",");
-    if (end === -1) end = properties.length;
+  while (start < source.length) {
+    let end = delimiterAtDepthZero(start, source.length, ",");
+    if (end === -1) end = source.length;
     const colon = delimiterAtDepthZero(start, end, ":");
     if (colon !== -1) {
-      const key = properties.slice(start, colon).trim();
-      const value = properties.slice(colon + 1, end).trim();
+      const key = source.slice(start, colon).trim();
+      const value = source.slice(colon + 1, end).trim();
       if (targetKey.test(key) && targetValue.test(value)) return true;
     }
     start = end + 1;
   }
   return false;
 }
-
 
 function budgetedTagEnd(code, from, budget) {
   const end = walkTag(code, from);
