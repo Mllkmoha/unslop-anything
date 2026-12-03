@@ -1338,6 +1338,7 @@ test("gradient-text detects JavaScript background clip properties (issue #576)",
     '<Typography sx={{ "WebkitBackgroundClip": "text" }}>Ship faster</Typography>\n',
     '<Typography sx={{ "-webkit-background-clip": "text" }}>Ship faster</Typography>\n',
     '<Typography sx={{ "backgroundClip": "text" }}>Ship faster</Typography>\n',
+    '<h1 style={{ note: \'backgroundClip: "text",\', backgroundClip: "text" }} />\n',
   ];
 
   for (const source of flagged) {
@@ -1352,6 +1353,11 @@ test("gradient-text detects JavaScript background clip properties (issue #576)",
     '<h1 style={{ backgroundClip: "padding-box" }}>Title</h1>\n',
     '<h1 style={{ backgroundClip: "border-box" }}>Title</h1>\n',
     '<h1 style={{ textBackgroundClip: "text" }}>Title</h1>\n',
+    '<h1 data-style={{ backgroundClip: "text" }} />\n',
+    '<h1 data-sx={{ backgroundClip: "text" }} />\n',
+    '<h1 style={{ "--hint": \'use backgroundClip: "text", here\', backgroundClip: "border-box" }} />\n',
+    '<h1 style={{ nested: { backgroundClip: "text" } }} />\n',
+    '<h1 style={{ backgroundClip: "text something" }} />\n',
   ];
 
   for (const source of quiet) {
@@ -1361,6 +1367,14 @@ test("gradient-text detects JavaScript background clip properties (issue #576)",
       source,
     );
   }
+});
+
+test("gradient-text bounds scanning of unterminated JSX tag candidates", () => {
+  const source = "<X ".repeat(30_000);
+  assert.deepStrictEqual(
+    scanSource(source, "Hero.tsx").filter((f) => f.rule === "gradient-text"),
+    [],
+  );
 });
 
 test("gradient-text flags Flutter text painted with a gradient shader (issue #147)", () => {
