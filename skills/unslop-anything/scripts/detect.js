@@ -1875,55 +1875,6 @@ function isGlowValue(value, stack) {
 
 const SCAN_BUDGET = 10_000_000;
 
-// Reads only top-level properties of a JavaScript object literal. String and
-// comment contents are skipped while locating commas and colons, but quoted
-// keys and exact string values remain available for comparison.
-function hasGradientTextStyle(properties) {
-  // Mask comments but retain strings so quoted keys and values remain readable.
-  const source = blankComments(properties, "js");
-  const targetKey = /^(?:WebkitBackgroundClip|backgroundClip|"(?:(?:WebkitBackgroundClip|backgroundClip|-webkit-background-clip))"|'(?:(?:WebkitBackgroundClip|backgroundClip|-webkit-background-clip))')$/;
-  const targetValue = /^(?:"text"|'text'|\`text\`)$/;
-
-  const skip = (i) => {
-    const literalEnd = skipExpressionLiteral(source, i, source.length);
-    if (literalEnd !== i) return literalEnd;
-    if (source[i] === "/" && regexInExpression(source, i)) return skipRegex(source, i);
-    return i;
-  };
-
-  const delimiterAtDepthZero = (start, end, delimiter) => {
-    let depth = 0;
-    for (let i = start; i < end; i++) {
-      const next = skip(i);
-      if (next !== i) {
-        i = next - 1;
-        continue;
-      }
-      const c = source[i];
-      if (c === "(" || c === "[" || c === "{") depth++;
-      else if (c === ")" || c === "]" || c === "}") depth = Math.max(0, depth - 1);
-      else if (c === delimiter && depth === 0) return i;
-    }
-    return -1;
-  };
-
-  let start = 0;
-  while (start < source.length) {
-    let end = delimiterAtDepthZero(start, source.length, ",");
-    if (end === -1) end = source.length;
-    const colon = delimiterAtDepthZero(start, end, ":");
-    if (colon !== -1) {
-      const key = source.slice(start, colon).trim();
-      const value = source.slice(colon + 1, end).trim();
-      if (targetKey.test(key) && targetValue.test(value)) {
-        return start + source.slice(start, colon).search(/\S/);
-      }
-    }
-    start = end + 1;
-  }
-  return -1;
-}
-
 function budgetedTagEnd(code, from, budget) {
   const end = walkTag(code, from);
   budget.spent += (end === -1 ? code.length : end) - from;
@@ -2059,42 +2010,8 @@ const rules = [
     fix: "Emphasize with weight or size from the type scale, in a solid theme color.",
     find({ code }) {
       const hits = [];
-      const re = /<MaskedView|\bShaderMask\s*\(|\.foregroundStyle\(\s*(?:LinearGradient|\.linearGradient)|\.foregroundStyle\([^)]*Gradient|background-clip:\s*text|-webkit-background-clip:\s*text|\bbg-clip-text\b|\bforeground\s*:\s*\(?\s*Paint\(\s*\)(?:\s*\.\.(?!shader\b)\w+\s*=(?:[ \t]*\r?\n\s*(?=\S))?(?:[^;\n(),.\s]|[ \t]+(?!\s|\.\.)|\.(?!\.))*?(?:\((?:[^()]|\([^()]*\))*\)(?:[^;\n(),.\s]|[ \t]+(?!\s|\.\.)|\.(?!\.))*?)*?)*?\s*\.\.shader\s*=\s*\(?\s*(?:const\s+)?(?:\w+\.)?(?:(?:Linear|Radial|Sweep)Gradient\b|Gradient\.(?:linear|radial|sweep)\b)/;
+      const re = /<MaskedView|\bShaderMask\s*\(|\.foregroundStyle\(\s*(?:LinearGradient|\.linearGradient)|\.foregroundStyle\([^)]*Gradient|background-clip:\s*text|-webkit-background-clip:\s*text|(?<![\w$-])["']?(?:WebkitBackgroundClip|backgroundClip|-webkit-background-clip)["']?\s*:\s*["'`]text["'`]|\bbg-clip-text\b|\bforeground\s*:\s*\(?\s*Paint\(\s*\)(?:\s*\.\.(?!shader\b)\w+\s*=(?:[ \t]*\r?\n\s*(?=\S))?(?:[^;\n(),.\s]|[ \t]+(?!\s|\.\.)|\.(?!\.))*?(?:\((?:[^()]|\([^()]*\))*\)(?:[^;\n(),.\s]|[ \t]+(?!\s|\.\.)|\.(?!\.))*?)*?)*?\s*\.\.shader\s*=\s*\(?\s*(?:const\s+)?(?:\w+\.)?(?:(?:Linear|Radial|Sweep)Gradient\b|Gradient\.(?:linear|radial|sweep)\b)/;
       for (const m of matches(re, code)) hits.push(m.index);
-    // JavaScript style objects are meaningful here only when passed through
-    // JSX style/sx props; ordinary object literals are not gradient text.
-    const jsxTag = /<[A-Za-z][\w:.-]*(?=[\s/>])/g;
-    // Mask JavaScript strings before finding candidates: a literal such as
-    // "<X {" must not consume the scan budget or hide later real JSX.
-    const jsxCode = blankLiterals(code, "js");
-    let spent = 0;
-    for (const tag of matches(jsxTag, jsxCode)) {
-      if (spent > SCAN_BUDGET) break;
-      const nameEnd = tag.index + tag[0].length;
-      const expressions = [];
-      const end = jsxTagEnd(code, nameEnd, (open, close) => expressions.push([open, close]));
-      spent += (end === -1 ? code.length : end + 1) - nameEnd;
-      // An unterminated candidate consumes the rest of the file. Stop rather
-      // than rescanning overlapping suffixes for every later "<X" candidate.
-      if (end === -1 || spent > SCAN_BUDGET) break;
-
-      const attributes = code.slice(nameEnd, end);
-      for (const attr of attributes.matchAll(/(?:^|\s)(?:style|sx)\s*=\s*\{/g)) {
-        const expressionStart = nameEnd + attr.index + attr[0].lastIndexOf("{") + 1;
-        const expression = expressions.find(([open]) => open === expressionStart);
-        if (!expression) continue;
-
-        const rawValue = code.slice(expression[0], expression[1]);
-        const value = rawValue.trim();
-        if (!value.startsWith("{") || !value.endsWith("}")) continue;
-
-        const propertyOffset = hasGradientTextStyle(value.slice(1, -1));
-        if (propertyOffset !== -1) {
-          const valueStart = expression[0] + rawValue.indexOf(value);
-          hits.push(valueStart + 1 + propertyOffset);
-        }
-      }
-    }
       // Compose: only a brush passed to TextStyle/SpanStyle is gradient text.
       // Modifier.background(brush = ...) and Modifier.border(..., brush = ...)
       // are plain gradient surfaces, not text, so they stay with slop-gradient.

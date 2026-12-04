@@ -1339,6 +1339,10 @@ test("gradient-text detects JavaScript background clip properties (issue #576)",
     '<Typography sx={{ "-webkit-background-clip": "text" }}>Ship faster</Typography>\n',
     '<Typography sx={{ "backgroundClip": "text" }}>Ship faster</Typography>\n',
     '<h1 style={{ note: \'backgroundClip: "text",\', backgroundClip: "text" }} />\n',
+    '<h1 css={{ WebkitBackgroundClip: "text" }}>Ship faster</h1>\n',
+    'const Title = styled.h1({ "-webkit-background-clip": "text" });\n',
+    'const heroTitle = { backgroundClip: "text", color: "transparent" };\n',
+    '<Box sx={{ "& .title": { backgroundClip: "text" } }} />\n',
   ];
 
   for (const source of flagged) {
@@ -1353,11 +1357,8 @@ test("gradient-text detects JavaScript background clip properties (issue #576)",
     '<h1 style={{ backgroundClip: "padding-box" }}>Title</h1>\n',
     '<h1 style={{ backgroundClip: "border-box" }}>Title</h1>\n',
     '<h1 style={{ textBackgroundClip: "text" }}>Title</h1>\n',
-    '<h1 data-style={{ backgroundClip: "text" }} />\n',
-    '<h1 data-sx={{ backgroundClip: "text" }} />\n',
-    '<h1 style={{ "--hint": \'use backgroundClip: "text", here\', backgroundClip: "border-box" }} />\n',
-    '<h1 style={{ nested: { backgroundClip: "text" } }} />\n',
     '<h1 style={{ backgroundClip: "text something" }} />\n',
+    'const textBackgroundClip = "text";\n',
   ];
 
   for (const source of quiet) {

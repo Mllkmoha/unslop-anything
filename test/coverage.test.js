@@ -750,7 +750,7 @@ test("gradient-text reads each gradient-filled text form and not gradient surfac
     "a.tsx": [
       ['<MaskedView maskElement={<Text>Hi</Text>}>', true], ['<h1 style={{ backgroundClip: "text" }}>', true],
       ['<h1 className="bg-gradient-to-r bg-clip-text text-transparent">Hi</h1>', true], ['<h1 style={{ background: "linear-gradient(red, blue)" }}>Hi</h1>', false],
-      ["const s = { WebkitBackgroundClip: 'text' };", false], ['const s = "background-clip: text";', true],
+      ["const s = { WebkitBackgroundClip: 'text' };", true], ['const s = "background-clip: text";', true],
     ],
     "a.css": [
       [".t { background-clip: text; }", true], [".t { -webkit-background-clip: text; }", true], [".t { background-clip: border-box; }", false],
